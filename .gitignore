@@ -1,0 +1,34 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+**/application-local.properties
+**/application-secrets.properties
+*.pem
+*.key
+*.p12
+*.jks
+
+# Java and Maven
+**/target/
+*.class
+*.jar
+*.war
+
+# Node.js
+node_modules/
+dist/
+.next/
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# Logs
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
