@@ -40,4 +40,12 @@ public class OrganizationMemberController {
                 addedBy
         );
     }
+
+    @GetMapping("/internal/validate/{userId}")
+    public boolean validateMembership(
+            @PathVariable UUID organizationId,
+            @PathVariable UUID userId) {
+
+        return memberService.isActiveMember(organizationId, userId);
+    }
 }

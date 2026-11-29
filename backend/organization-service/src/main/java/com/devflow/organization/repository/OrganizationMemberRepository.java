@@ -25,4 +25,10 @@ public interface OrganizationMemberRepository
             UUID organizationId,
             UUID userId
     );
+
+    boolean existsByOrganizationIdAndUserIdAndStatus(
+			UUID organizationId,
+			UUID userId,
+			String status
+	);
 }

@@ -97,4 +97,15 @@ public class OrganizationMemberService {
                 savedMember.getCreatedAt()
         );
     }
+
+    @Transactional(readOnly = true)
+    public boolean isActiveMember(UUID organizationId, UUID userId) {
+
+        return memberRepository
+                .existsByOrganizationIdAndUserIdAndStatus(
+                        organizationId,
+                        userId,
+                        "ACTIVE"
+                );
+    }
 }
