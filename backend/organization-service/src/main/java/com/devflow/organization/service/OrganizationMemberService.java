@@ -5,6 +5,7 @@ import com.devflow.organization.client.AuthServiceClient;
 import com.devflow.organization.dto.AddOrganizationMemberRequest;
 import com.devflow.organization.dto.OrganizationMemberResponse;
 import com.devflow.organization.dto.UserValidationResponse;
+import com.devflow.organization.dto.CreateNotificationRequest;
 import com.devflow.organization.entity.OrganizationMember;
 import com.devflow.organization.exception.OrganizationNotFoundException;
 import com.devflow.organization.exception.UserNotFoundException;
@@ -23,14 +24,18 @@ public class OrganizationMemberService {
     private final OrganizationMemberRepository memberRepository;
     private final OrganizationRepository organizationRepository;
     private final AuthServiceClient authServiceClient;
+    private final NotificationIntegrationService notificationIntegrationService;
 
     public OrganizationMemberService(
             OrganizationMemberRepository memberRepository,
             OrganizationRepository organizationRepository,
-            AuthServiceClient authServiceClient) {
+            AuthServiceClient authServiceClient,
+            NotificationIntegrationService notificationIntegrationService) {
+
         this.memberRepository = memberRepository;
         this.organizationRepository = organizationRepository;
         this.authServiceClient = authServiceClient;
+        this.notificationIntegrationService = notificationIntegrationService;
     }
 
     @Transactional
@@ -87,6 +92,23 @@ public class OrganizationMemberService {
 
         OrganizationMember savedMember =
                 memberRepository.save(member);
+
+        // Notify the newly added organization member.
+        if (!request.getUserId().equals(addedBy)) {
+
+            notificationIntegrationService.sendNotification(
+                    new CreateNotificationRequest(
+                            request.getUserId(),
+                            addedBy,
+                            "ORGANIZATION_MEMBER_ADDED",
+                            "Added to an Organization",
+                            "You have been added to a new organization.",
+                            organizationId,
+                            null,
+                            null
+                    )
+            );
+        }
 
         return new OrganizationMemberResponse(
                 savedMember.getId(),

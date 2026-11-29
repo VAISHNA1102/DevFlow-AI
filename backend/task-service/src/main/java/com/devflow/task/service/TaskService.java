@@ -6,6 +6,7 @@ import com.devflow.task.client.OrganizationServiceClient;
 import com.devflow.task.dto.CreateTaskRequest;
 import com.devflow.task.dto.TaskResponse;
 import com.devflow.task.dto.UpdateTaskRequest;
+import com.devflow.task.dto.CreateNotificationRequest;
 import com.devflow.task.entity.Task;
 import com.devflow.task.entity.TaskPriority;
 import com.devflow.task.entity.TaskStatus;
@@ -31,17 +32,20 @@ public class TaskService {
     private final ProjectServiceClient projectServiceClient;
     private final OrganizationServiceClient organizationServiceClient;
     private final TaskActivityService taskActivityService;
+    private final NotificationIntegrationService notificationIntegrationService;
 
     public TaskService(
             TaskRepository taskRepository,
             ProjectServiceClient projectServiceClient,
             OrganizationServiceClient organizationServiceClient,
-            TaskActivityService taskActivityService) {
+            TaskActivityService taskActivityService,
+            NotificationIntegrationService notificationIntegrationService) {
 
         this.taskRepository = taskRepository;
         this.projectServiceClient = projectServiceClient;
         this.organizationServiceClient = organizationServiceClient;
         this.taskActivityService = taskActivityService;
+        this.notificationIntegrationService = notificationIntegrationService;
     }
 
     @Transactional
@@ -95,6 +99,25 @@ public class TaskService {
 
         // Save the task.
         Task savedTask = taskRepository.save(task);
+
+        // Send notification to the assigned developer.
+        if (savedTask.getAssignedTo() != null
+                && !savedTask.getAssignedTo().equals(createdBy)) {
+
+            notificationIntegrationService.sendNotification(
+                    new CreateNotificationRequest(
+                            savedTask.getAssignedTo(),
+                            createdBy,
+                            "TASK_ASSIGNED",
+                            "New Task Assigned",
+                            "You have been assigned a new task: "
+                                    + savedTask.getTitle(),
+                            project.getOrganizationId(),
+                            savedTask.getProjectId(),
+                            savedTask.getId()
+                    )
+            );
+        }
 
         taskActivityService.recordActivity(
                 savedTask.getId(),
@@ -281,6 +304,7 @@ public class TaskService {
 
         // Record status changes.
         if (oldStatus != updatedTask.getStatus()) {
+
             taskActivityService.recordActivity(
                     taskId,
                     updatedBy,
@@ -289,9 +313,33 @@ public class TaskService {
                     oldStatus.name(),
                     updatedTask.getStatus().name()
             );
+
+            UUID assigneeId = updatedTask.getAssignedTo();
+
+            if (assigneeId != null && !assigneeId.equals(updatedBy)) {
+
+                notificationIntegrationService.sendNotification(
+                        new CreateNotificationRequest(
+                                assigneeId,
+                                updatedBy,
+                                "TASK_STATUS_CHANGED",
+                                "Task Status Updated",
+                                "The status of task '"
+                                        + updatedTask.getTitle()
+                                        + "' changed from "
+                                        + oldStatus.name()
+                                        + " to "
+                                        + updatedTask.getStatus().name()
+                                        + ".",
+                                project.getOrganizationId(),
+                                updatedTask.getProjectId(),
+                                updatedTask.getId()
+                        )
+                );
+            }
         }
 
-        // Record assignment changes.
+        // Record assignment changes and notify the new assignee.
         if (!Objects.equals(oldAssignee, updatedTask.getAssignedTo())) {
 
             boolean assigned = updatedTask.getAssignedTo() != null;
@@ -306,6 +354,23 @@ public class TaskService {
                     String.valueOf(oldAssignee),
                     String.valueOf(updatedTask.getAssignedTo())
             );
+
+            if (assigned && !updatedTask.getAssignedTo().equals(updatedBy)) {
+
+                notificationIntegrationService.sendNotification(
+                        new CreateNotificationRequest(
+                                updatedTask.getAssignedTo(),
+                                updatedBy,
+                                "TASK_ASSIGNED",
+                                "Task Assigned to You",
+                                "You have been assigned a task: "
+                                        + updatedTask.getTitle(),
+                                project.getOrganizationId(),
+                                updatedTask.getProjectId(),
+                                updatedTask.getId()
+                        )
+                );
+            }
         }
 
         // Record other field changes.

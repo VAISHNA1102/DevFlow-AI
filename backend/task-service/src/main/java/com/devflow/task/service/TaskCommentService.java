@@ -4,6 +4,7 @@ import com.devflow.task.client.ProjectResponse;
 import com.devflow.task.client.ProjectServiceClient;
 import com.devflow.task.dto.CreateCommentRequest;
 import com.devflow.task.dto.TaskCommentResponse;
+import com.devflow.task.dto.CreateNotificationRequest;
 import com.devflow.task.entity.Task;
 import com.devflow.task.entity.TaskComment;
 import com.devflow.task.entity.TaskStatus;
@@ -27,15 +28,18 @@ public class TaskCommentService {
     private final TaskRepository taskRepository;
     private final TaskCommentRepository commentRepository;
     private final ProjectServiceClient projectServiceClient;
+    private final NotificationIntegrationService notificationIntegrationService;
 
     public TaskCommentService(
             TaskRepository taskRepository,
             TaskCommentRepository commentRepository,
-            ProjectServiceClient projectServiceClient) {
+            ProjectServiceClient projectServiceClient,
+            NotificationIntegrationService notificationIntegrationService) {
 
         this.taskRepository = taskRepository;
         this.commentRepository = commentRepository;
         this.projectServiceClient = projectServiceClient;
+        this.notificationIntegrationService = notificationIntegrationService;
     }
 
     @Transactional
@@ -52,6 +56,26 @@ public class TaskCommentService {
         comment.setContent(request.getContent().trim());
 
         TaskComment savedComment = commentRepository.save(comment);
+        
+        // Notify the assigned developer when someone else comments.
+        UUID assigneeId = task.getAssignedTo();
+
+        if (assigneeId != null && !assigneeId.equals(userId)) {
+
+            notificationIntegrationService.sendNotification(
+                    new CreateNotificationRequest(
+                            assigneeId,
+                            userId,
+                            "TASK_COMMENTED",
+                            "New Comment on Your Task",
+                            "Someone commented on your task: "
+                                    + task.getTitle(),
+                            null,
+                            task.getProjectId(),
+                            task.getId()
+                    )
+            );
+        }
 
         return new TaskCommentResponse(savedComment);
     }
